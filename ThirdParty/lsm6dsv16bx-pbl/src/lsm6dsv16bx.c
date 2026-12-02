@@ -507,9 +507,13 @@ lsm6dsv16bx_err_t lsm6dsv16bx_fifo_read(struct lsm6dsv16bx_h *h, struct lsm6dsv1
       s->is_xyz = true;
       break;
 
+    case LSM6DSV16BX_TAG_SENSOR_TIMESTAMP:
+      // Timestamp in little endian
+      s->timestamp = (uint32_t)fifo_out[1] | ((uint32_t)fifo_out[2] << 8) | ((uint32_t)fifo_out[3] << 16) |
+                     ((uint32_t)fifo_out[4] << 24);
+      break;
     case LSM6DSV16BX_TAG_SENSOR_FIFO_EMPTY:
     case LSM6DSV16BX_TAG_SENSOR_TEMPERATURE:
-    case LSM6DSV16BX_TAG_SENSOR_TIMESTAMP:
     case LSM6DSV16BX_TAG_SENSOR_CFG_CHANGE:
     case LSM6DSV16BX_TAG_SENSOR_STEP_COUNTER:
     case LSM6DSV16BX_TAG_SENSOR_SFLP_GAME_ROTATION_VECTOR:

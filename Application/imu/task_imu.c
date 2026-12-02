@@ -6,10 +6,12 @@
 #include "task_imu.h"
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "drivers/rtos_spi.h"
 #include "logger/rtos_logf.h"
 #include "lsm6dsv16bx.h"
+#include "lsm6dsv16bx_enums.h"
 #include "main.h"
 
 #include "FreeRTOS.h"
@@ -29,6 +31,14 @@ QueueHandle_t imu_queue = 0;
 static StaticQueue_t imu_queue_buf;
 static uint8_t imu_queue_storage[IMU_QUEUE_LEN * sizeof(struct imu_sample)];
 
+#define IMU_ODR       60
+#define IMU_GY_ODR    LSM6DSV16BX_ODR_G_60HZ
+#define IMU_XL_ODR    LSM6DSV16BX_ODR_XL_60HZ
+#define IMU_GY_XL_BDR LSM6DSV16BX_BDR_GY_XL_60HZ
+
+static uint32_t imu_tick_length_ns =
+    21750; // nominal tick time per datasheet, can be made more precise by looking at the +/- 0.5% stored in the sensor
+
 // Notification bits set by the EXTI interrupts:
 #define NOTIFY_INT1 (1u << 0) // FIFO above watermark
 #define NOTIFY_INT2 (1u << 1) // FIFO overrun
@@ -37,7 +47,7 @@ static uint8_t imu_queue_storage[IMU_QUEUE_LEN * sizeof(struct imu_sample)];
 #define INT_TIMEOUT pdMS_TO_TICKS(1000)
 
 static void imu_init(void);
-static void imu_retrieve_sample(bool *did_retrieve, struct imu_sample *sample);
+static bool imu_retrieve_sample(struct imu_sample *sample);
 static lsm6dsv16bx_err_t read_regs(uint8_t reg_adr, uint32_t n, uint8_t *buf);
 static lsm6dsv16bx_err_t write_regs(uint8_t reg_adr, uint32_t n, const uint8_t *buf);
 
@@ -46,9 +56,9 @@ static struct lsm6dsv16bx_h h = {
     .read_regs = &read_regs,
 };
 
-static int16_t acc_offset_x = 0;
-static int16_t acc_offset_y = 0;
-static int16_t acc_offset_z = 0;
+static int16_t gyr_offset_x = 0;
+static int16_t gyr_offset_y = 0;
+static int16_t gyr_offset_z = 0;
 
 // ==== Entry Point ============================================================
 
@@ -60,9 +70,7 @@ static void task_imu_entry(void *args) {
   while (1) {
     // Sleep until the IMU raises INT1/INT2 (or the timeout expires):
     uint32_t events = 0;
-    if (xTaskNotifyWait(0, NOTIFY_INT1 | NOTIFY_INT2, &events, INT_TIMEOUT) != pdTRUE) {
-      continue;
-    }
+    xTaskNotifyWait(0, NOTIFY_INT1 | NOTIFY_INT2, &events, INT_TIMEOUT);
 
     if (events & NOTIFY_INT2) {
       LOGF_WRN("imu: FIFO overrun\r\n");
@@ -73,7 +81,7 @@ static void task_imu_entry(void *args) {
     while (new_sample_available) {
       struct imu_sample sample;
 
-      imu_retrieve_sample(&new_sample_available, &sample);
+      new_sample_available = imu_retrieve_sample(&sample);
 
       if (new_sample_available) {
         // Timeout of zero ticks, errors ignored: the IMU task keeps running
@@ -86,18 +94,18 @@ static void task_imu_entry(void *args) {
 
 static void imu_init(void) {
   struct lsm6dsv16bx_global_conf conf_global = {
-      .disable_i2c_i3c = true,                              // Disbale I2C/I3C interface.
-      .spi_mode = LSM6DSV16BX_SIM_4WIRE,                    // SPI serial interface mode selection.
-      .sdo_pu_en = false,                                   // Disable internal pull-up on SDO pin.
-      .sda_pu_en = false,                                   // Disable internal pull-up on SDO pin.
-      .tdm_wclk_pu_disable = true,                          // Disable internal pull-up on TDM WCLK pin.
-      .tdm_out_pu_enable = false,                           // Disable internal pull-up on TDM OUT pin.
-      .fifo_mode = LSM6DSV16BX_FIFO_MODE_CONTINOUS,         // FIFO in continous mode.
-      .fifo_wtm = 20,                                       // Set FIFO watermark threshold for 20 sensor readings.
-      .fifo_stop_on_wtm = false,                            // Do not stop sensing chain if fifo at threshold.
-      .fifo_enable_odr_change = false,                      // Disable "ODR Changed" virtual sensor.
-      .ts_en = false,                                       // Disable timestamp counter.
-      .fifo_ts_batch_rate = LSM6DSV16BX_DEC_TS_BATCH_FALSE, // Timestamp fifo batching, not used.
+      .disable_i2c_i3c = true,                      // Disbale I2C/I3C interface.
+      .spi_mode = LSM6DSV16BX_SIM_4WIRE,            // SPI serial interface mode selection.
+      .sdo_pu_en = false,                           // Disable internal pull-up on SDO pin.
+      .sda_pu_en = false,                           // Disable internal pull-up on SDO pin.
+      .tdm_wclk_pu_disable = true,                  // Disable internal pull-up on TDM WCLK pin.
+      .tdm_out_pu_enable = false,                   // Disable internal pull-up on TDM OUT pin.
+      .fifo_mode = LSM6DSV16BX_FIFO_MODE_CONTINOUS, // FIFO in continous mode.
+      .fifo_wtm = 30,                               // Set FIFO watermark threshold, this allows 10 samples per fifo.
+      .fifo_stop_on_wtm = false,                    // Do not stop sensing chain if fifo at threshold.
+      .fifo_enable_odr_change = false,              // Disable "ODR Changed" virtual sensor.
+      .ts_en = true,                                // Enable timestamp counter.
+      .fifo_ts_batch_rate = LSM6DSV16BX_DEC_TS_BATCH_DEC1, // Timestamp fifo batching 1 to 1.
   };
 
   // Init device, apply global config:
@@ -108,7 +116,7 @@ static void imu_init(void) {
   // Configure and start accelerometer:
   struct lsm6dsv16bx_xl_conf conf_xl = {
       .mode = LSM6DSV16BX_OP_MODE_XL_HIGH_PERF, // High-performance mode.
-      .odr = LSM6DSV16BX_ODR_XL_60HZ,           // Hz sample rate.
+      .odr = IMU_XL_ODR,                        // Hz sample rate.
       .fs_xl = LSM6DSV16BX_FS_XL_16G,           // +/- G scale.
       .hp_slope_xl_en = false,
       .lpf2_xl_en = false,
@@ -118,10 +126,24 @@ static void imu_init(void) {
       .offset_x = 0,
       .offset_y = 0,
       .offset_z = 0,
-      .batch_rate = LSM6DSV16BX_BDR_GY_XL_30HZ,
+      .batch_rate = IMU_GY_XL_BDR,
   };
 
   if (lsm6dsv16bx_config_xl(&h, &conf_xl) != E_LSM6DSV16BX_SUCCESS) {
+    Error_Handler();
+  }
+
+  // Configure and start gyro
+  struct lsm6dsv16bx_g_conf conf_gy = {
+      .mode = LSM6DSV16BX_OP_MODE_G_HIGH_PERF,
+      .odr = IMU_GY_ODR,
+      .fs = LSM6DSV16BX_FS_G_2000DPS,
+      .lpf1_en = false,
+      .lpf1_bw = LSM6DSV16BX_LPF1_G_BW_0,
+      .batch_rate = IMU_GY_XL_BDR,
+  };
+
+  if (lsm6dsv16bx_config_g(&h, &conf_gy) != E_LSM6DSV16BX_SUCCESS) {
     Error_Handler();
   }
 
@@ -139,7 +161,7 @@ static void imu_init(void) {
     Error_Handler();
   }
 
-  // Collect 15 samples to determine offset:
+  // Collect 15 samples to determine gyro offset:
   vTaskDelay(200);
   if (lsm6dsv16bx_fifo_flush(&h) != E_LSM6DSV16BX_SUCCESS) {
     Error_Handler();
@@ -151,54 +173,87 @@ static void imu_init(void) {
   size_t count = 0;
 
   while (count < 15) {
-    bool did_retrieve;
     struct imu_sample sample;
-    imu_retrieve_sample(&did_retrieve, &sample);
-    if (did_retrieve) {
-      sum_x += sample.acc_x;
-      sum_y += sample.acc_y;
-      sum_z += sample.acc_z;
+
+    if (imu_retrieve_sample(&sample)) {
+      sum_x += sample.gyr_x;
+      sum_y += sample.gyr_y;
+      sum_z += sample.gyr_z;
       count += 1;
     }
     vTaskDelay(2);
   }
 
   // Calculate and store offset:
-  acc_offset_x = sum_x / 15;
-  acc_offset_y = sum_y / 15;
-  acc_offset_z = sum_z / 15;
+  gyr_offset_x = sum_x / 15;
+  gyr_offset_y = sum_y / 15;
+  gyr_offset_z = sum_z / 15;
 }
 
-static void imu_retrieve_sample(bool *did_retrieve, struct imu_sample *sample) {
-  // Check fifo status:
-  struct lsm6dsv16bx_fifo_status fifo_status;
-  if (lsm6dsv16bx_fifo_get_status(&h, &fifo_status) != E_LSM6DSV16BX_SUCCESS) {
-    *did_retrieve = false;
-    return;
-  }
+static uint32_t current_tag_cnt = 0;
+static bool readGy = false, readXl = false, readTS = false;
+static struct imu_sample current_sample = {0};
 
-  // Retrieve FIFO sample if there are samples ready:
-  if (fifo_status.fifo_fill > 0) {
-
-    struct lsm6dsv16bx_sample buf; // Sample buffer
-    if (lsm6dsv16bx_fifo_read(&h, &buf) != E_LSM6DSV16BX_SUCCESS) {
-      *did_retrieve = false;
-      return;
+static bool imu_retrieve_sample(struct imu_sample *sample) {
+  // read from fifo until a full sample was read
+  while (1) {
+    // Check fifo status:
+    struct lsm6dsv16bx_fifo_status fifo_status;
+    if (lsm6dsv16bx_fifo_get_status(&h, &fifo_status) != E_LSM6DSV16BX_SUCCESS) {
+      return false;
     }
+    // Retrieve FIFO sample if there are samples ready:
+    if (fifo_status.fifo_fill > 0) {
 
-    if (buf.tag != LSM6DSV16BX_TAG_SENSOR_XL_NC) {
-      *did_retrieve = false;
-      return;
+      struct lsm6dsv16bx_sample buf; // Sample buffer
+      if (lsm6dsv16bx_fifo_read(&h, &buf) != E_LSM6DSV16BX_SUCCESS) {
+        return false; // this can be problematic if reads continue to fail and the fifo is full -> no new interrupt but
+                      // still stalled
+      }
+
+      if (!readGy && !readXl && !readTS) {
+        // start processing a new sample
+        current_tag_cnt = buf.tag_cnt;
+      }
+
+      if (buf.tag_cnt != current_tag_cnt) {
+        // skipping a missed sample and reading the next one
+        readGy = false;
+        readXl = false;
+        readTS = false;
+        current_tag_cnt = buf.tag_cnt;
+      }
+
+      // read individual sample parts from the imu
+      if (buf.tag == LSM6DSV16BX_TAG_SENSOR_XL_NC) {
+        current_sample.acc_x = buf.x;
+        current_sample.acc_y = buf.y;
+        current_sample.acc_z = buf.z;
+        readXl = true;
+      } else if (buf.tag == LSM6DSV16BX_TAG_SENSOR_GY_NC) {
+        current_sample.gyr_x = buf.x - gyr_offset_x;
+        current_sample.gyr_y = buf.y - gyr_offset_y;
+        current_sample.gyr_z = buf.z - gyr_offset_z;
+        readGy = true;
+      } else if (buf.tag == LSM6DSV16BX_TAG_SENSOR_TIMESTAMP) {
+        current_sample.timestamp_ns = (uint64_t)buf.timestamp * imu_tick_length_ns;
+        readTS = true;
+      } else {
+        continue; // skip unknown entries
+      }
+
+      if (readGy && readXl && readTS) {
+        // read a full imu_sample from fifo
+        readGy = false;
+        readXl = false;
+        readTS = false;
+        *sample = current_sample;
+        return true;
+      }
+
+    } else {
+      return false;
     }
-
-    sample->acc_x = buf.x - acc_offset_x;
-    sample->acc_y = buf.y - acc_offset_y;
-    sample->acc_z = buf.z - acc_offset_z;
-
-    *did_retrieve = true;
-  } else {
-    *did_retrieve = false;
-    return;
   }
 }
 

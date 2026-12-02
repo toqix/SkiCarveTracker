@@ -44,6 +44,7 @@ struct lsm6dsv16bx_sample {
       int16_t y;
       int16_t z;
     }; // Filled if any other tag is seen.
+    uint32_t timestamp;
     uint8_t raw[6];
   };
 };
@@ -538,7 +539,7 @@ lsm6dsv16bx_err_t lsm6dsv16bx_config_tdm(struct lsm6dsv16bx_h *h, const struct l
  * @param h Device-specific handle struct.
  * @param c SFLP configuration to apply.
  * @return @ref E_LSM6DSV6BX_SUCCESS if successful, otherwise an error code from @ref lsm6dsv16bx_err_t.
-*/
+ */
 lsm6dsv16bx_err_t lsm6dsv16bx_config_sflp(struct lsm6dsv16bx_h *h, struct lsm6dsv16bx_sflp_conf *c);
 
 /**

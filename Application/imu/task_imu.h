@@ -15,6 +15,10 @@ struct imu_sample {
   int16_t acc_x;
   int16_t acc_y;
   int16_t acc_z;
+  int16_t gyr_x;
+  int16_t gyr_y;
+  int16_t gyr_z;
+  uint64_t timestamp_ns;
 };
 
 /** Queue of `struct imu_sample`, filled by the IMU task (replaces the lab's game queues). */

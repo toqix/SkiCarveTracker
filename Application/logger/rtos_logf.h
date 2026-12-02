@@ -23,7 +23,7 @@
  * @param fmt printf-style format string, followed by variables to insert.
  * @return 0 on success, non-zero otherwise.
  */
-int rtos_logf(unsigned int level, char *fmt, ...);
+int rtos_logf(unsigned int level, char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
 #define LOGF_DBG(...) rtos_logf(LOG_LEVEL_DBG, __VA_ARGS__)
 #define LOGF_INF(...) rtos_logf(LOG_LEVEL_INF, __VA_ARGS__)
