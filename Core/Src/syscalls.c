@@ -78,7 +78,8 @@ __attribute__((weak)) int _read(int file, char *ptr, int len)
   return len;
 }
 
-int _write(int file, char *ptr, int len) {
+// Weak: overridden by the RTOS logger in Application/logger/rtos_logf.c.
+__attribute__((weak)) int _write(int file, char *ptr, int len) {
   (void)file;
   HAL_UART_Transmit(&huart2, (uint8_t *)ptr, len, 5 * len);
   return len;

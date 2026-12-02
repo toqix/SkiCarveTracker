@@ -61,8 +61,18 @@ void Error_Handler(void);
 #define BTN_ENTER_Pin GPIO_PIN_0
 #define BTN_ENTER_GPIO_Port GPIOH
 #define BTN_ENTER_EXTI_IRQn EXTI0_IRQn
+#define MATRIX_RCK_Pin GPIO_PIN_11
+#define MATRIX_RCK_GPIO_Port GPIOB
+#define IMU_CS_Pin GPIO_PIN_12
+#define IMU_CS_GPIO_Port GPIOB
 #define LED2_Pin GPIO_PIN_7
 #define LED2_GPIO_Port GPIOC
+#define IMU_INT2_Pin GPIO_PIN_11
+#define IMU_INT2_GPIO_Port GPIOA
+#define IMU_INT2_EXTI_IRQn EXTI15_10_IRQn
+#define IMU_INT1_Pin GPIO_PIN_12
+#define IMU_INT1_GPIO_Port GPIOA
+#define IMU_INT1_EXTI_IRQn EXTI15_10_IRQn
 #define LED1_Pin GPIO_PIN_6
 #define LED1_GPIO_Port GPIOB
 
