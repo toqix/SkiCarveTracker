@@ -1,0 +1,11 @@
+# Build output
+build/
+compile_commands.json
+.cache/
+
+# CubeMX backup files
+*_save
+
+# OS / editor
+.DS_Store
+.vs/
