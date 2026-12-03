@@ -4,6 +4,7 @@
  * @author Veit Auckenthaler, 2026
  */
 #include "bmp280.h"
+#include <stdint.h>
 
 // ======== Private helpers ====================================================
 
@@ -66,15 +67,7 @@ static uint32_t compensate_p(const struct bmp280_calib *c, int32_t adc_P, int32_
   return (uint32_t)p;
 }
 
-// ======== Public functions ===================================================
-
-bmp280_err_t bmp280_read_id(struct bmp280_handle *h, uint8_t *id) { return h->read_regs(BMP280_REG_ID, 1, id); }
-
-bmp280_err_t bmp280_soft_reset(struct bmp280_handle *h) {
-  return h->write_reg(BMP280_REG_RESET, BMP280_REG_RESET_VALUE);
-}
-
-bmp280_err_t bmp280_read_calib(struct bmp280_handle *h) {
+static bmp280_err_t bmp280_read_calib(struct bmp280_handle *h) {
   uint8_t buf[BMP280_CALIB_LEN];
   bmp280_err_t err = h->read_regs(BMP280_REG_CALIB00, BMP280_CALIB_LEN, buf);
   if (err != E_BMP280_SUCCESS) {
@@ -94,6 +87,39 @@ bmp280_err_t bmp280_read_calib(struct bmp280_handle *h) {
   h->calib.dig_P7 = calib_s16(&buf[18]);
   h->calib.dig_P8 = calib_s16(&buf[20]);
   h->calib.dig_P9 = calib_s16(&buf[22]);
+  return E_BMP280_SUCCESS;
+}
+
+// ======== Public functions ===================================================
+
+bmp280_err_t bmp280_init(struct bmp280_handle *h, struct bmp280_reg_ctrl_meas ctrl_meas,
+                         struct bmp280_reg_config config) {
+  bmp280_err_t err = E_BMP280_SUCCESS;
+  // check device id
+  uint8_t id = 0;
+  err = h->read_regs(BMP280_REG_ID, 1, &id);
+  if (err != E_BMP280_SUCCESS) return err;
+
+  if (id != BMP280_REG_ID_VALUE) return E_BMP280_UNKNOWN_DEVICE;
+
+  // reset device
+
+  err = h->write_reg(BMP280_REG_RESET, BMP280_REG_RESET_VALUE);
+  if (err != E_BMP280_SUCCESS) return err;
+
+  struct bmp280_reg_status stat = {0};
+  do {
+    err = bmp280_read_status(h, &stat);
+    if (err != E_BMP280_SUCCESS) return err;
+  } while (stat.im_update != 0);
+
+  // apply config
+  err = bmp280_set_config(h, config);
+  if (err != E_BMP280_SUCCESS) return err;
+
+  err = bmp280_set_ctrl_meas(h, ctrl_meas);
+  if (err != E_BMP280_SUCCESS) return err;
+
   return E_BMP280_SUCCESS;
 }
 

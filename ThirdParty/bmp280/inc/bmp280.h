@@ -14,6 +14,7 @@
 typedef enum {
   E_BMP280_SUCCESS = 0,
   E_BMP280_COM_ERROR,
+  E_BMP280_UNKNOWN_DEVICE,
   E_BMP280_ERROR,
 } bmp280_err_t;
 
@@ -236,41 +237,16 @@ struct bmp280_handle {
 };
 
 // PUBLIC LIBRARY FUNCTIONS
-
 /**
- * @brief Read register 0xD0 "id" (Datasheet 4.3.1).
+ * @brief Initialize / Reset the device and apply its initial configuration.
  *
- * Readable as soon as the device finished the power-on-reset (t_startup = 2 ms, Datasheet Table 2). Compare against
- * @ref BMP280_REG_ID_VALUE to verify communication and the device type.
- *
- * @param h Device handle.
- * @param id Output, chip_id[7:0].
- * @return @ref E_BMP280_SUCCESS on success, otherwise @ref E_BMP280_COM_ERROR.
+ * @param h Device handle with the required bus callbacks.
+ * @param ctrl_meas Initial oversampling and power-mode settings for register 0xF4.
+ * @param config Initial standby-time, IIR-filter, and SPI settings for register 0xF5.
+ * @return @ref E_BMP280_SUCCESS on success
  */
-bmp280_err_t bmp280_read_id(struct bmp280_handle *h, uint8_t *id);
-
-/**
- * @brief Soft reset: write @ref BMP280_REG_RESET_VALUE to register 0xE0 "reset" (Datasheet 4.3.2).
- *
- * The device is reset using the complete power-on-reset procedure, all settings return to their reset state
- * (sleep mode). Afterwards wait until @ref bmp280_reg_status.im_update reads '0' (see @ref bmp280_read_status)
- * before accessing the device again.
- *
- * @param h Device handle.
- * @return @ref E_BMP280_SUCCESS on success, otherwise @ref E_BMP280_COM_ERROR.
- */
-bmp280_err_t bmp280_soft_reset(struct bmp280_handle *h);
-
-/**
- * @brief Read the compensation parameters (Datasheet 3.11.2) into the handle.
- *
- * Burst reads calib00…calib23 (0x88…0x9F). The values are fixed in NVM, so this is needed only once.
- *
- * @pre The interface function pointers of @p h are set.
- * @param h Device handle, @ref bmp280_handle.calib is written.
- * @return @ref E_BMP280_SUCCESS on success, otherwise @ref E_BMP280_COM_ERROR.
- */
-bmp280_err_t bmp280_read_calib(struct bmp280_handle *h);
+bmp280_err_t bmp280_init(struct bmp280_handle *h, struct bmp280_reg_ctrl_meas ctrl_meas,
+                         struct bmp280_reg_config config);
 
 /**
  * @brief Write register 0xF4 "ctrl_meas" (Datasheet 4.3.4): oversampling and power mode.
