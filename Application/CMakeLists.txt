@@ -19,6 +19,7 @@ target_link_libraries(application PUBLIC
     stm32cubemx
     freertos
     lsm6dsv16bx
+    bmp280
 )
 
 # Strict warnings only for our own code (not for HAL / FreeRTOS).
