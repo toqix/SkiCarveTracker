@@ -113,6 +113,10 @@ bmp280_err_t bmp280_init(struct bmp280_handle *h, struct bmp280_reg_ctrl_meas ct
     if (err != E_BMP280_SUCCESS) return err;
   } while (stat.im_update != 0);
 
+  // read calibration
+  err = bmp280_read_calib(h);
+  if (err != E_BMP280_SUCCESS) return err;
+
   // apply config
   err = bmp280_set_config(h, config);
   if (err != E_BMP280_SUCCESS) return err;
