@@ -1,6 +1,11 @@
 #include "task_barometer.h"
+
+#include <stdbool.h>
+#include <stdlib.h>
+
 #include "bmp280.h"
 #include "drivers/rtos_i2c.h"
+#include "logger/rtos_logf.h"
 
 #define STACK_SIZE 1000
 TaskHandle_t task_barometer = 0;              // Task handle.
@@ -37,6 +42,7 @@ void task_barometer_entry(void *args) {
   if (bmp280_init(&h, ctrl_meas, config) != E_BMP280_SUCCESS) {
     Error_Handler();
   };
+  LOGF_DBG("baro: init done\r\n");
 
   TickType_t pxPreviousWakeTime = xTaskGetTickCount();
   while (1) {
@@ -47,6 +53,7 @@ void task_barometer_entry(void *args) {
     ctrl.mode = BMP280_REG_CTRL_MEAS_MODE_FORCED;
 
     if (bmp280_set_ctrl_meas(&h, ctrl) != E_BMP280_SUCCESS) {
+      LOGF_WRN("baro: starting measurement failed\r\n");
       continue;
     }
 
@@ -55,10 +62,18 @@ void task_barometer_entry(void *args) {
     vTaskDelay(pdMS_TO_TICKS(80)); // wait for the data to become available
 
     if (bmp280_read(&h, &s.temp_centi_c, &s.press_q24_8) != E_BMP280_SUCCESS) {
+      LOGF_WRN("baro: reading measurement failed\r\n");
       continue;
     }
 
-    xQueueSend(barometer_queue, &s, 0);
+    // 1 Hz, so logging every sample is fine:
+    int32_t t = s.temp_centi_c;
+    LOGF_DBG("baro: t=%lu  %s%ld.%02ld C  %lu Pa\r\n", (unsigned long)s.timestamp_ms, t < 0 ? "-" : "",
+             (long)(labs(t) / 100), (long)(labs(t) % 100), (unsigned long)(s.press_q24_8 >> 8));
+
+    if (xQueueSend(barometer_queue, &s, 0) != pdTRUE) {
+      LOGF_DBG("baro: queue full, sample dropped\r\n");
+    }
   }
 }
 

@@ -22,4 +22,4 @@ extern QueueHandle_t barometer_queue;
  *
  * @return 0 if successful, non-zero otherwise
  */
-int task_imu_setup(void);
+int task_barometer_setup(void);
