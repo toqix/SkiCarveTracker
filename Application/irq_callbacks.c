@@ -8,6 +8,7 @@
  * small hook that is called from here.
  */
 
+#include "control/control.h"
 #include "main.h"
 
 #include "imu/task_imu.h"
@@ -24,6 +25,12 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
       break;
     case IMU_INT2_Pin:
       task_imu_int2_from_isr();
+      break;
+    case BTN_L_Pin:
+      control_post_from_isr(EV_BTN_L);
+      break;
+    case BTN_R_Pin:
+      control_post_from_isr(EV_BTN_R);
       break;
     default:
       break;

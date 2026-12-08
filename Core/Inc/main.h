@@ -58,11 +58,12 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
-#define BTN_ENTER_Pin GPIO_PIN_0
-#define BTN_ENTER_GPIO_Port GPIOH
-#define BTN_ENTER_EXTI_IRQn EXTI0_IRQn
-#define MATRIX_RCK_Pin GPIO_PIN_11
-#define MATRIX_RCK_GPIO_Port GPIOB
+#define BTN_R_Pin GPIO_PIN_1
+#define BTN_R_GPIO_Port GPIOC
+#define BTN_R_EXTI_IRQn EXTI1_IRQn
+#define BTN_L_Pin GPIO_PIN_0
+#define BTN_L_GPIO_Port GPIOB
+#define BTN_L_EXTI_IRQn EXTI0_IRQn
 #define IMU_CS_Pin GPIO_PIN_12
 #define IMU_CS_GPIO_Port GPIOB
 #define LED2_Pin GPIO_PIN_7

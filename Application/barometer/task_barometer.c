@@ -12,6 +12,8 @@ TaskHandle_t task_barometer = 0;              // Task handle.
 StaticTask_t task_barometer_tcb = {0};        // Task tcb.
 StackType_t task_barometer_stack[STACK_SIZE]; // Task stack.
 
+#define BAROMETER_MEASURING_INTERVAL_MS 1000
+
 #define BAROMETER_QUEUE_LEN 32
 QueueHandle_t barometer_queue = 0;
 static StaticQueue_t barometer_queue_buf;
@@ -46,7 +48,7 @@ void task_barometer_entry(void *args) {
 
   TickType_t pxPreviousWakeTime = xTaskGetTickCount();
   while (1) {
-    xTaskDelayUntil(&pxPreviousWakeTime, pdMS_TO_TICKS(1000));
+    xTaskDelayUntil(&pxPreviousWakeTime, pdMS_TO_TICKS(BAROMETER_MEASURING_INTERVAL_MS));
     struct barometer_sample s = {0};
     // force a measurement
     struct bmp280_reg_ctrl_meas ctrl = ctrl_meas;
@@ -66,10 +68,10 @@ void task_barometer_entry(void *args) {
       continue;
     }
 
-    // 1 Hz, so logging every sample is fine:
-    int32_t t = s.temp_centi_c;
-    LOGF_DBG("baro: t=%lu  %s%ld.%02ld C  %lu Pa\r\n", (unsigned long)s.timestamp_ms, t < 0 ? "-" : "",
-             (long)(labs(t) / 100), (long)(labs(t) % 100), (unsigned long)(s.press_q24_8 >> 8));
+    /*int32_t t = s.temp_centi_c;
+     LOGF_DBG("baro: t=%lu  %s%ld.%02ld C  %lu Pa\r\n", (unsigned long)s.timestamp_ms, t < 0 ? "-" : "",
+               (long)(labs(t) / 100), (long)(labs(t) % 100), (unsigned long)(s.press_q24_8 >> 8));
+    */
 
     if (xQueueSend(barometer_queue, &s, 0) != pdTRUE) {
       LOGF_DBG("baro: queue full, sample dropped\r\n");

@@ -1,7 +1,7 @@
 /**
  * @file task_imu.h
  * @brief FreeRTOS task retrieve data from IMU.
- * @author Philipp Schilk, 2024
+ * @author Veit Auckenthaler, adopted from (Philipp Schilk, 2024)
  */
 #ifndef TASK_IMU_H_
 #define TASK_IMU_H_
@@ -10,16 +10,24 @@
 
 #include "FreeRTOS.h"
 #include "queue.h"
+#include "task.h"
 
+/**
+ * IMU sample in physical units, independent of the sensor's full-scale settings.
+ * Gyro bias is already removed.
+ */
 struct imu_sample {
-  int16_t acc_x;
-  int16_t acc_y;
-  int16_t acc_z;
-  int16_t gyr_x;
-  int16_t gyr_y;
-  int16_t gyr_z;
-  uint64_t timestamp_ns;
+  float acc_x; // [g]
+  float acc_y; // [g]
+  float acc_z; // [g]
+  float gyr_x; // [rad/s]
+  float gyr_y; // [rad/s]
+  float gyr_z; // [rad/s]
+  uint64_t timestamp_ns; // [ns], IMU-internal timebase
 };
+
+/** Handle of the IMU task. */
+extern TaskHandle_t task_imu;
 
 /** Queue of `struct imu_sample`, filled by the IMU task (replaces the lab's game queues). */
 extern QueueHandle_t imu_queue;
