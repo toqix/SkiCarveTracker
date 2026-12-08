@@ -27,6 +27,7 @@
 #include "processing/task_processing.h"
 
 #include "FreeRTOS.h"
+#include "processing/run_export.h"
 #include "projdefs.h"
 #include "task.h"
 #include "timers.h"
@@ -179,7 +180,6 @@ static void task_control_entry(void *args) {
           set_state(EXPORTING);
           // TODO: notify the exporting task (CMD_BEGIN) once it exists; it posts EV_EXPORTED when done.
           // Until then, finish immediately so the state machine does not get stuck:
-          control_post(EV_EXPORTED);
         } else if (ev & EV_LIFT) {
           set_state(SLEEP);
           // TODO: enter deep sleep here (Stop 2 + RTC wakeup)
@@ -214,7 +214,12 @@ static void task_control_entry(void *args) {
         break;
 
       case EXPORTING:
-        if (ev & EV_EXPORTED) set_state(IDLE);
+        if (ev & EV_EXPORTED) {
+          set_state(IDLE);
+          break;
+        };
+        print_run();
+        control_post(EV_EXPORTED);
         break;
 
       case SLEEP:

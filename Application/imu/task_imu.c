@@ -33,11 +33,6 @@ QueueHandle_t imu_queue = 0;
 static StaticQueue_t imu_queue_buf;
 static uint8_t imu_queue_storage[IMU_QUEUE_LEN * sizeof(struct imu_sample)];
 
-#define IMU_ODR       60
-#define IMU_GY_ODR    LSM6DSV16BX_ODR_G_60HZ
-#define IMU_XL_ODR    LSM6DSV16BX_ODR_XL_60HZ
-#define IMU_GY_XL_BDR LSM6DSV16BX_BDR_GY_XL_60HZ
-
 static uint32_t imu_tick_length_ns =
     21750; // nominal tick time per datasheet, can be made more precise by looking at the +/- 0.5% stored in the sensor
 
@@ -110,12 +105,13 @@ static float gyr_offset_y = 0.0f;
 static float gyr_offset_z = 0.0f;
 
 // Mounting rotation sensor frame -> ski frame (z = up), determined by imu_calibrate():
-static float r_mount[3][3] = {{1, 0, 0}, {0, 0, -1}, {0, 1, 0}}; // default: board mounted on its side (gravity along +y)
+static float r_mount[3][3] = {
+    {1, 0, 0}, {0, 0, -1}, {0, 1, 0}}; // default: board mounted on its side (gravity along +y)
 
 // Calibration is rejected if the board was not at rest:
-#define CALIB_SAMPLES           30
+#define CALIB_SAMPLES             30
 #define CALIB_MAX_GYR_OFFSET_MDPS 5000.0f // zero-rate level per datasheet is +/-2 dps
-#define CALIB_MAX_ACC_ERR_G     0.1f      // |a| must be close to 1 g
+#define CALIB_MAX_ACC_ERR_G       0.1f    // |a| must be close to 1 g
 
 // ==== Entry Point ============================================================
 
@@ -130,7 +126,8 @@ static void task_imu_entry(void *args) {
     // Streaming: wait for INT1/INT2 (or the fallback timeout). Sleeping: wait for a command only.
     uint32_t events = 0;
     TickType_t timeout = streaming ? INT_TIMEOUT : portMAX_DELAY;
-    if (xTaskNotifyWait(0, NOTIFY_INT1 | NOTIFY_INT2 | CMD_BEGIN | CMD_END | CMD_CALIBRATE, &events, timeout) != pdTRUE) {
+    if (xTaskNotifyWait(0, NOTIFY_INT1 | NOTIFY_INT2 | CMD_BEGIN | CMD_END | CMD_CALIBRATE, &events, timeout) !=
+        pdTRUE) {
       LOGF_DBG("imu: no FIFO interrupt within timeout, polling FIFO\r\n");
     }
 
@@ -313,7 +310,8 @@ static void imu_calibrate(void) {
   LOGF_DBG("imu: calibration gyro offset = %ld %ld %ld mdps, |a| = %ld mg\r\n", (long)lroundf(off_x * lsb_to_mdps),
            (long)lroundf(off_y * lsb_to_mdps), (long)lroundf(off_z * lsb_to_mdps), (long)lroundf(a_norm * 1000.0f));
 
-  if (fabsf(off_x * lsb_to_mdps) > CALIB_MAX_GYR_OFFSET_MDPS || fabsf(off_y * lsb_to_mdps) > CALIB_MAX_GYR_OFFSET_MDPS ||
+  if (fabsf(off_x * lsb_to_mdps) > CALIB_MAX_GYR_OFFSET_MDPS ||
+      fabsf(off_y * lsb_to_mdps) > CALIB_MAX_GYR_OFFSET_MDPS ||
       fabsf(off_z * lsb_to_mdps) > CALIB_MAX_GYR_OFFSET_MDPS || fabsf(a_norm - 1.0f) > CALIB_MAX_ACC_ERR_G) {
     LOGF_WRN("imu: calibration rejected, board was not at rest\r\n");
     control_post(EV_CALIB_FAIL);

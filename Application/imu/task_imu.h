@@ -17,12 +17,12 @@
  * Gyro bias is already removed.
  */
 struct imu_sample {
-  float acc_x; // [g]
-  float acc_y; // [g]
-  float acc_z; // [g]
-  float gyr_x; // [rad/s]
-  float gyr_y; // [rad/s]
-  float gyr_z; // [rad/s]
+  float acc_x;           // [g]
+  float acc_y;           // [g]
+  float acc_z;           // [g]
+  float gyr_x;           // [rad/s]
+  float gyr_y;           // [rad/s]
+  float gyr_z;           // [rad/s]
   uint64_t timestamp_ns; // [ns], IMU-internal timebase
 };
 
@@ -31,6 +31,11 @@ extern TaskHandle_t task_imu;
 
 /** Queue of `struct imu_sample`, filled by the IMU task (replaces the lab's game queues). */
 extern QueueHandle_t imu_queue;
+
+#define IMU_ODR       60
+#define IMU_GY_ODR    LSM6DSV16BX_ODR_G_60HZ
+#define IMU_XL_ODR    LSM6DSV16BX_ODR_XL_60HZ
+#define IMU_GY_XL_BDR LSM6DSV16BX_BDR_GY_XL_60HZ
 
 /**
  * @brief Initial setup for imu task.
