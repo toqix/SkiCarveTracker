@@ -14,7 +14,7 @@
 #include "logger/rtos_logf.h"
 #include "main.h"
 #include "portmacro.h"
-#include "processing/orientation_processing.h"
+#include "processing/orientation/orientation_processing.h"
 #include "processing/task_run_detection.h"
 #include "processing/turn_processing.h"
 #include "projdefs.h"

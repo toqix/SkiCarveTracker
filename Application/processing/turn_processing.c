@@ -4,7 +4,7 @@
  */
 #include "turn_processing.h"
 #include "math.h"
-#include "processing/orientation_processing.h"
+#include "processing/orientation/orientation_processing.h"
 #include <stdbool.h>
 #include <stdint.h>
 
