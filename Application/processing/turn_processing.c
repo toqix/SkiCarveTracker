@@ -14,7 +14,7 @@
 // Additionaly here we assume very clean left right left right long carving turns with no noise or double left turn
 // things
 #define TURN_TIME_THRESHOLD_S   1.0f
-#define TURN_ROLL_THRESHOLD_DEG 15
+#define TURN_ROLL_THRESHOLD_DEG 10
 
 #define RAD2DEG 180.0f / (float)M_PI
 
@@ -105,8 +105,8 @@ void process_turns(struct orientation *orientation, struct run *run) { /* called
     g /= SAMPLE_INTERVAL;
     float heading = orientation->yaw * RAD2DEG; // not averaged use most latest as sample
 
-    enum turn_side new_side = roll > TURN_ROLL_THRESHOLD_DEG    ? RIGHT_TURN
-                              : roll < -TURN_ROLL_THRESHOLD_DEG ? LEFT_TURN
+    enum turn_side new_side = roll > TURN_ROLL_THRESHOLD_DEG    ? LEFT_TURN
+                              : roll < -TURN_ROLL_THRESHOLD_DEG ? RIGHT_TURN
                                                                 : side;
 
     if (side != new_side) {

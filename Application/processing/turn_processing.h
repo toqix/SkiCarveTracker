@@ -26,6 +26,7 @@ struct turn {
 #define MAX_TURNS 128
 
 struct run {
+  uint32_t number; // assigned by storage when the run is saved, identifies the run across exports
   float vertical_m;
   int duration_s;
   int len;

@@ -20,9 +20,11 @@
 #include "projdefs.h"
 #include "queue.h"
 #include "semphr.h"
+#include "storage/storage.h"
 #include "task.h"
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 #define STACK_SIZE 500
 
@@ -122,6 +124,7 @@ static void task_processing_entry(void *args) {
   UNUSED(args);
 
   bool inRun = false;
+  float alt_start = 0.0f;
 
   while (1) {
     // wait for the run to start
@@ -136,16 +139,26 @@ static void task_processing_entry(void *args) {
       pre_processing_reset();
       orientation_reset();
       turn_reset();
+      memset(&current_run, 0, sizeof current_run); // may hold an older run (previous run or export)
+      alt_start = current_altitude;
       LOGF_INF("Starting run tracking!\n");
     }
 
     if (xTaskNotifyWait(0, CMD_END, &ev, 0) == pdTRUE && (ev & CMD_END)) {
       inRun = false;
+      current_run.vertical_m = alt_start - current_altitude;
       LOGF_INF("Stopping run tracking!\n");
+      if (current_run.len > 0) {
+        storage_save_run(&current_run); // a failure is logged, the run is lost
+      } else {
+        LOGF_INF("processing: run without turns, not saved\r\n");
+      }
+      control_post(EV_SAVED); // also without saving: control waits for it in SAVING
       continue;
     }
     struct imu_sample sample;
-    if (xQueueReceive(imu_queue, &sample, portMAX_DELAY) != pdTRUE) continue;
+    // Finite wait: after the IMU stopped the queue stays empty, CMD_END must still be seen.
+    if (xQueueReceive(imu_queue, &sample, pdMS_TO_TICKS(100)) != pdTRUE) continue;
 
     // 1) Pre-processing (must directly follow xQueueReceive):
     float dt_s = pre_process(&sample);

@@ -5,6 +5,7 @@
  * the gyro rate. Yaw has no reference and is relative to the
  * orientation at filter start.
  */
+#include "logger/rtos_logf.h"
 #include "orientation_processing.h"
 
 #include <math.h>

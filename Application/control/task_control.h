@@ -7,3 +7,5 @@
  * @return 0 if successful, non-zero otherwise
  */
 int task_control_setup(void);
+
+void sleep_STOP2(void);

@@ -25,9 +25,9 @@
 #include "logger/rtos_logf.h"
 #include "main.h"
 #include "processing/task_processing.h"
+#include "storage/storage.h"
 
 #include "FreeRTOS.h"
-#include "processing/run_export.h"
 #include "projdefs.h"
 #include "task.h"
 #include "timers.h"
@@ -154,6 +154,27 @@ static void set_state(enum state next) {
   state = next;
 }
 
+// ==== Waiting / Sleep ========================================================
+
+// Time awake after each sleep, so the barometer can measure and run detection can react.
+#define SLEEP_AWAKE_TIME pdMS_TO_TICKS(500)
+
+/**
+ * @brief Wait for the next events. In SLEEP the MCU spends the waiting time in Stop 2.
+ *
+ * @return event bits, 0 if nothing happened (only possible in SLEEP)
+ */
+static uint32_t wait_for_events(void) {
+  uint32_t ev = 0;
+  if (state == SLEEP) {
+    sleep_STOP2(); // until a button is pressed or the RTC fires (max. 5 s)
+    xTaskNotifyWait(0, UINT32_MAX, &ev, SLEEP_AWAKE_TIME);
+  } else {
+    xTaskNotifyWait(0, UINT32_MAX, &ev, portMAX_DELAY);
+  }
+  return ev;
+}
+
 // ==== Entry Point ============================================================
 
 static void task_control_entry(void *args) {
@@ -162,9 +183,10 @@ static void task_control_entry(void *args) {
   xTimerStart(led_timer, 0);
   LOGF_INF("control: started in %s\r\n", state_names[state]);
 
+  bool lift_while_saving = false;
+
   while (1) {
-    uint32_t ev = 0;
-    if (xTaskNotifyWait(0, UINT32_MAX, &ev, portMAX_DELAY) != pdTRUE) continue;
+    uint32_t ev = wait_for_events();
 
     switch (state) {
       case IDLE:
@@ -178,11 +200,10 @@ static void task_control_entry(void *args) {
           set_state(CALIBRATING);
         } else if (ev & EV_BTN_L) {
           set_state(EXPORTING);
-          // TODO: notify the exporting task (CMD_BEGIN) once it exists; it posts EV_EXPORTED when done.
-          // Until then, finish immediately so the state machine does not get stuck:
+          storage_export_runs();
+          control_post(EV_EXPORTED);
         } else if (ev & EV_LIFT) {
-          set_state(SLEEP);
-          // TODO: enter deep sleep here (Stop 2 + RTC wakeup)
+          set_state(SLEEP); // wait_for_events() now puts the MCU to sleep
         }
         break;
 
@@ -192,9 +213,7 @@ static void task_control_entry(void *args) {
           // IMU first: processing then only has to drain what is left in the queue before saving.
           xTaskNotify(task_imu, CMD_END, eSetBits);
           xTaskNotify(task_processing, CMD_END, eSetBits);
-          set_state(SAVING);
-#warning remove this as soon as saving is implemented
-          control_post(EV_SAVED);
+          set_state(SAVING); // processing saves the run and posts EV_SAVED
         }
         break;
 
@@ -210,23 +229,24 @@ static void task_control_entry(void *args) {
         break;
 
       case SAVING:
-        if (ev & EV_SAVED) set_state(IDLE);
+        // The lift can start while the run is still being saved: handle it afterwards.
+        if (ev & EV_LIFT) lift_while_saving = true;
+        if (ev & EV_LIFT_TOP) lift_while_saving = false;
+        if (ev & EV_SAVED) {
+          set_state(IDLE);
+          if (lift_while_saving) control_post(EV_LIFT);
+          lift_while_saving = false;
+        }
         break;
 
       case EXPORTING:
-        if (ev & EV_EXPORTED) {
-          set_state(IDLE);
-          break;
-        };
-        print_run();
-        control_post(EV_EXPORTED);
+        if (ev & EV_EXPORTED) set_state(IDLE);
         break;
 
       case SLEEP:
         if (ev & (EV_LIFT_TOP | EV_BTN_L | EV_BTN_R | EV_BTN_BOTH)) {
-          // TODO: leave deep sleep here (restore clocks, step tick)
           set_state(IDLE);
-        }
+        } // anything else: keep sleeping
         break;
 
       default:

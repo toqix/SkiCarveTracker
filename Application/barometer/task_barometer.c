@@ -12,7 +12,7 @@ TaskHandle_t task_barometer = 0;              // Task handle.
 StaticTask_t task_barometer_tcb = {0};        // Task tcb.
 StackType_t task_barometer_stack[STACK_SIZE]; // Task stack.
 
-#define BAROMETER_MEASURING_INTERVAL_MS 1000
+#define BAROMETER_MEASURING_INTERVAL_MS 1000 // 1 Hz
 
 #define BAROMETER_QUEUE_LEN 32
 QueueHandle_t barometer_queue = 0;
@@ -21,12 +21,12 @@ static uint8_t barometer_queue_storage[BAROMETER_QUEUE_LEN * sizeof(struct barom
 
 static struct bmp280_reg_config config = {
     .spi3w_en = 0,
-    .filter = BMP280_REG_CONFIG_FILTER_4,
-    .t_sb = BMP280_REG_CONFIG_T_SB_1000MS, // this is not used in sleep mode with forced measurements
+    .filter = BMP280_REG_CONFIG_FILTER_OFF, // counts in samples, not time: would lag far behind in SLEEP
+    .t_sb = BMP280_REG_CONFIG_T_SB_1000MS,  // this is not used in sleep mode with forced measurements
 };
 
 static struct bmp280_reg_ctrl_meas ctrl_meas = {
-    .osrs_p = BMP280_REG_CTRL_MEAS_OSRS_X2,
+    .osrs_p = BMP280_REG_CTRL_MEAS_OSRS_X16, // averages inside the sensor, ~40 ms per measurement
     .osrs_t = BMP280_REG_CTRL_MEAS_OSRS_X2,
     .mode = BMP280_REG_CTRL_MEAS_MODE_SLEEP,
 };
@@ -48,7 +48,10 @@ void task_barometer_entry(void *args) {
 
   TickType_t pxPreviousWakeTime = xTaskGetTickCount();
   while (1) {
-    xTaskDelayUntil(&pxPreviousWakeTime, pdMS_TO_TICKS(BAROMETER_MEASURING_INTERVAL_MS));
+    // pdFALSE = the deadline has already passed, i.e. the MCU was in Stop 2.
+    if (xTaskDelayUntil(&pxPreviousWakeTime, pdMS_TO_TICKS(BAROMETER_MEASURING_INTERVAL_MS)) == pdFALSE) {
+      pxPreviousWakeTime = xTaskGetTickCount();
+    }
     struct barometer_sample s = {0};
     // force a measurement
     struct bmp280_reg_ctrl_meas ctrl = ctrl_meas;

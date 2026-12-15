@@ -20,6 +20,7 @@ target_link_libraries(application PUBLIC
     freertos
     lsm6dsv16bx
     bmp280
+    flashdb
 )
 
 # Strict warnings only for our own code (not for HAL / FreeRTOS).
