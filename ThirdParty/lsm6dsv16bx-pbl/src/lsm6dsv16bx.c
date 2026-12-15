@@ -48,6 +48,13 @@ lsm6dsv16bx_err_t lsm6dsv16bx_reset(struct lsm6dsv16bx_h *h) {
   uint8_t packed = LSM6DSV16BX_PACK(&ctrl3);
   err |= h->write_regs(LSM6DSV16BX_REG_CTRL3, 1, &packed);
 
+  // Register writes are lost until the reset is done, the IC then clears sw_reset itself:
+  for (int tries = 0; ctrl3.sw_reset && !err; tries++) {
+    if (tries >= 1000) return E_LSM6DSV16BX_COM_ERR;
+    err |= h->read_regs(LSM6DSV16BX_REG_CTRL3, 1, &packed);
+    ctrl3 = (struct lsm6dsv16bx_reg_ctrl3)LSM6DSV16BX_UNPACK_CTRL3(packed);
+  }
+
   for (size_t i = 0; i < sizeof(h->regs) / sizeof(uint8_t); i++) {
     uint8_t resetval = 0;
     if (lsm6dsv16bx_lookup_resetval(i, &resetval)) {
