@@ -261,10 +261,8 @@ int task_control_setup(void) {
   led_timer = xTimerCreateStatic("led", pdMS_TO_TICKS(LED_STEP_MS), pdTRUE, 0, led_timer_callback, &led_timer_buf);
   if (led_timer == 0) return 1;
 
-  // Higher priority than the workers (run detection/processing 1, barometer 2) so events are
-  // handled promptly; below the IMU (5), which must keep up with the FIFO.
-  task_control =
-      xTaskCreateStatic(task_control_entry, "control", STACK_SIZE, 0, 3, task_control_stack, &task_control_tcb);
+  task_control = xTaskCreateStatic(task_control_entry, "control", STACK_SIZE, 0, PRIO_CONTROL, task_control_stack,
+                                   &task_control_tcb);
   if (task_control == 0) return 1;
 
   return 0;

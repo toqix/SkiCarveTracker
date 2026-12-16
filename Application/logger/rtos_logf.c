@@ -216,7 +216,7 @@ int rtos_logf_init(void) {
                                "log",          // Text name for the task.
                                STACK_SIZE,     // Number of indexes in the stack array.
                                0,              // Parameter passed into the task.
-                               1,              // Priority at which the task is created.
+                               PRIO_LOG,       // Priority at which the task is created.
                                task_log_stack, // Array to use as the task's stack.
                                &task_log_tcb); // Variable to hold the task's TCB.
 

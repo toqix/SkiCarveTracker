@@ -184,8 +184,8 @@ static void task_processing_entry(void *args) {
 // ==== Setup ==================================================================
 
 int task_processing_setup(void) {
-  task_processing = xTaskCreateStatic(task_processing_entry, "processing", STACK_SIZE, 0, 1, task_processing_stack,
-                                      &task_processing_tcb);
+  task_processing = xTaskCreateStatic(task_processing_entry, "processing", STACK_SIZE, 0, PRIO_PROCESSING,
+                                      task_processing_stack, &task_processing_tcb);
   if (task_processing == 0) return 1;
 
   return 0;

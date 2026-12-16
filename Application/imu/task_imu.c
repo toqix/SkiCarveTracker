@@ -527,7 +527,7 @@ int task_imu_setup(void) {
                                "imu",          // Text name for the task.
                                STACK_SIZE,     // Number of indexes in the stack array.
                                0,              // Parameter passed into the task.
-                               5,              // Priority at which the task is created.
+                               PRIO_IMU,       // Priority at which the task is created.
                                task_imu_stack, // Array to use as the task's stack.
                                &task_imu_tcb); // Variable to hold the task's TCB.
 

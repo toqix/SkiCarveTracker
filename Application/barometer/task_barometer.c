@@ -88,8 +88,8 @@ int task_barometer_setup(void) {
     return -1;
   }
 
-  if ((task_barometer = xTaskCreateStatic(task_barometer_entry, "baro_task", STACK_SIZE, 0, 2, task_barometer_stack,
-                                          &task_barometer_tcb)) == NULL) {
+  if ((task_barometer = xTaskCreateStatic(task_barometer_entry, "baro_task", STACK_SIZE, 0, PRIO_BAROMETER,
+                                          task_barometer_stack, &task_barometer_tcb)) == NULL) {
     return -1;
   }
   return 0;

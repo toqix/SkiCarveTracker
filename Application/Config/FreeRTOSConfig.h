@@ -7,6 +7,8 @@
 #ifndef FREERTOS_CONFIG_H
 #define FREERTOS_CONFIG_H
 
+#include "task_priorities.h"
+
 /* Only C code may see these (FreeRTOSConfig.h is also included by port asm). */
 #if defined(__GNUC__) && !defined(__ASSEMBLER__)
 #include <stdint.h>
@@ -53,7 +55,7 @@ extern uint32_t SystemCoreClock;
 
 /* Software timers (timer service task) */
 #define configUSE_TIMERS             1
-#define configTIMER_TASK_PRIORITY    (configMAX_PRIORITIES - 1)
+#define configTIMER_TASK_PRIORITY    PRIO_TIMER
 #define configTIMER_QUEUE_LENGTH     10
 #define configTIMER_TASK_STACK_DEPTH (configMINIMAL_STACK_SIZE * 2)
 

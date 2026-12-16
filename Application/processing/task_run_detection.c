@@ -109,7 +109,7 @@ static void task_rundetection_entry(void *args) {
 int task_run_detection_setup(void) {
   // RUN DETECTION
 
-  if ((task_run_detection = xTaskCreateStatic(task_rundetection_entry, "run detection", STACK_SIZE, 0, 1,
+  if ((task_run_detection = xTaskCreateStatic(task_rundetection_entry, "run detection", STACK_SIZE, 0, PRIO_RUN_DETECTION,
                                               task_run_detection_stack, &task_run_detection_tcb)) == NULL) {
     return 1;
   }
