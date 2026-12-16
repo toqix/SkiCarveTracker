@@ -101,6 +101,6 @@ static bool export_run(fdb_tsl_t tsl, void *arg) {
 int storage_export_runs(void) {
   int exported = 0;
   fdb_tsl_iter(&tsdb, export_run, &exported);
-  LOGF_INF("storage: exported %d run(s)\r\n", exported);
+  LOGF_OUT("storage: exported %d run(s)\r\n", exported);
   return exported;
 }

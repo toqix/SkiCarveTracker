@@ -26,11 +26,6 @@
 
 // ==== Settings/Definitions ===================================================
 
-// Log level filter.
-// Only messages with log level equal or higher than this value will
-// be logged.
-#define LOG_LEVEL LOG_LEVEL_DBG
-
 // Amount of time a task should wait to acquire a log mutex:
 #define LOG_MUTEX_WAIT_OPTION portMAX_DELAY
 
@@ -98,6 +93,7 @@ int rtos_logf(unsigned int level, char *fmt, ...) {
       loglvl = "DBG";
       break;
     case LOG_LEVEL_INF:
+    case LOG_LEVEL_OUT:
       loglvl = "INF";
       break;
     case LOG_LEVEL_WRN:

@@ -42,13 +42,13 @@ static void print_summary(const struct run *run) {
     turn_time += t->duration_s;
   }
 
-  LOGF_INF("+------------------------- RUN SUMMARY -------------------------+\r\n");
-  LOGF_INF("| turns %3d  (L %3d / R %3d)   duration %4d s   vertical %s m\r\n", run->len, left, run->len - left,
+  LOGF_OUT("+------------------------- RUN SUMMARY -------------------------+\r\n");
+  LOGF_OUT("| turns %3d  (L %3d / R %3d)   duration %4d s   vertical %s m\r\n", run->len, left, run->len - left,
            run->duration_s, fx(run->vertical_m, 1));
-  LOGF_INF("| edge  avg %s deg   max %s deg   max g %s   carving %s s\r\n",
+  LOGF_OUT("| edge  avg %s deg   max %s deg   max g %s   carving %s s\r\n",
            fx(run->len ? edge_sum / (float)run->len : 0.0f, 1), fx(edge_max, 1), fx(g_max, 2), fx(turn_time, 1));
-  LOGF_INF("+---------------------------------------------------------------+\r\n");
-  LOGF_INF("   #  side  dur[s]  slope  edge max  g max  edge\r\n");
+  LOGF_OUT("+---------------------------------------------------------------+\r\n");
+  LOGF_OUT("   #  side  dur[s]  slope  edge max  g max  edge\r\n");
   for (int i = 0; i < run->len; i++) {
     const struct turn *t = &run->turns[i];
     float e = max_of(t->edge_deg, TURN_SAMPLES);
@@ -58,7 +58,7 @@ static void print_summary(const struct run *run) {
     for (int k = 0; k < n; k++)
       bar[k] = '#';
     bar[n] = '\0';
-    LOGF_INF(" %3d   %s    %5s  %5s    %5s   %4s  %s\r\n", t->number, t->side == LEFT_TURN ? "L" : "R",
+    LOGF_OUT(" %3d   %s    %5s  %5s    %5s   %4s  %s\r\n", t->number, t->side == LEFT_TURN ? "L" : "R",
              fx(t->duration_s, 1), fx(t->slope_deg, 1), fx(e, 1), fx(max_of(t->g, TURN_SAMPLES), 2), bar);
   }
 }
@@ -69,10 +69,10 @@ static void print_csv(const struct run *run) {
   static char line[512];
   int n;
 
-  LOGF_INF("CSV_BEGIN\r\n");
-  LOGF_INF("# vertical_m=%s\r\n", fx(run->vertical_m, 1));
-  LOGF_INF("# duration_s=%d\r\n", run->duration_s);
-  LOGF_INF("# run_number=%lu\r\n", (unsigned long)run->number);
+  LOGF_OUT("CSV_BEGIN\r\n");
+  LOGF_OUT("# vertical_m=%s\r\n", fx(run->vertical_m, 1));
+  LOGF_OUT("# duration_s=%d\r\n", run->duration_s);
+  LOGF_OUT("# run_number=%lu\r\n", (unsigned long)run->number);
 
   n = snprintf(line, sizeof line, "number,side,duration_s,slope_deg,apex_pos");
   for (int k = 0; k < TURN_SAMPLES; k++)
@@ -81,7 +81,7 @@ static void print_csv(const struct run *run) {
     n += snprintf(line + n, sizeof line - n, ",g_%d", k);
   for (int k = 0; k < TURN_SAMPLES; k++)
     n += snprintf(line + n, sizeof line - n, ",heading_%d", k);
-  LOGF_INF("%s\r\n", line);
+  LOGF_OUT("%s\r\n", line);
 
   for (int i = 0; i < run->len; i++) {
     const struct turn *t = &run->turns[i];
@@ -93,9 +93,9 @@ static void print_csv(const struct run *run) {
       n += snprintf(line + n, sizeof line - n, ",%s", fx(t->g[k], 2));
     for (int k = 0; k < TURN_SAMPLES; k++)
       n += snprintf(line + n, sizeof line - n, ",%s", fx(t->heading_deg[k], 1));
-    LOGF_INF("%s\r\n", line);
+    LOGF_OUT("%s\r\n", line);
   }
-  LOGF_INF("CSV_END\r\n");
+  LOGF_OUT("CSV_END\r\n");
 }
 
 void print_run(void) {

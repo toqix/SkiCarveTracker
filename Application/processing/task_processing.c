@@ -171,13 +171,6 @@ static void task_processing_entry(void *args) {
 
     // 3) Turn processing:
     process_turns(&resulting_orientation, &current_run);
-
-    // TESTING: print every 12th sample (~5 Hz at 60 Hz ODR)
-    static uint32_t print_cnt = 0;
-    if (++print_cnt >= 12) {
-      print_cnt = 0;
-      print_orientation_deg(&resulting_orientation);
-    }
   }
 }
 
