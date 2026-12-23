@@ -1,0 +1,271 @@
+\documentclass[a4paper,10pt,twocolumn]{article}
+
+% ---------------- Packages ----------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,top=18mm,bottom=20mm,left=16mm,right=16mm,columnsep=7mm]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{float}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{minted}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{automata,positioning,arrows.meta}
+
+% ---------------- Layout ----------------
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\setlength{\intextsep}{4pt}  % space above/below [H] figures
+\raggedbottom                % do not stretch vertical space to fill short columns
+
+\titleformat{\section}{\normalsize\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\small\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{8pt plus 2pt minus 2pt}{3pt}
+\titlespacing*{\subsection}{0pt}{5pt plus 1pt minus 1pt}{2pt}
+
+% -- Code rendering (minted, requires -shell-escape) --
+\setminted{
+  fontsize=\footnotesize,
+  baselinestretch=1,
+  linenos,
+  numbersep=5pt,
+  frame=lines,
+  framesep=4pt,
+  breaklines=true,
+  bgcolor=gray!10
+}
+
+% ---------------- Title ----------------
+\makeatletter
+\renewcommand{\maketitle}{%
+  \begin{center}
+    {\Large\bfseries \@title\par}
+    \vspace{4pt}
+    {\normalsize \@author\par}
+    \vspace{2pt}
+    {\small \@date\par}
+  \end{center}
+  \vspace{2pt}
+}
+\makeatother
+
+\title{Ski Carve Tracker}
+\author{Veit Auckenthaler \\ \small Embedded Systems, ETH Zürich \\ \small \url{https://github.com/toqix/SkiCarveTracker}}
+\date{December 2026}
+
+% ==========================================
+\begin{document}
+
+\twocolumn[\maketitle]
+
+% 1. Goal & setup: problem, sensor, sample rate, window, clock frequency
+\section{Goal \& Setup}
+Wearables in sports like fitness watches and bands are extremely popular. These help track progress, give feedback on technique, and compare performance. In skiing, however, a sensor worn on the wrist or chest cannot collect sufficient data on the positioning of the skis themselves to give useful insights. Hence, this prototype wearable is mounted on the ski boot.
+
+The device incorporates an STM32L476RG with an external IMU (LSM6DSV16BX) and barometer (BMP280), as well as two buttons and two LEDs for easy interaction. Implemented with FreeRTOS, the device operates according to a control state machine as visualized below.
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+      >={Stealth[length=2mm]}, auto, semithick,
+      every state/.style={draw, circle, minimum size=13mm, inner sep=0pt, font=\scriptsize\bfseries, fill=gray!8},
+      every edge quotes/.style={font=\scriptsize},
+      lbl/.style={font=\scriptsize}]
+    \node[state] (idle)  at (0, 0)       {IDLE};
+    \node[state] (cal)   at (-2.7, 1.9)  {CALIB};
+    \node[state] (sleep) at (-2.7, -1.9) {SLEEP};
+    \node[state] (run)   at (2.7, 1.9)   {RUN};
+    \node[state] (save)  at (2.7, -1.9)  {SAVING};
+    \node[state] (exp)   at (0, -3.3)    {EXPORT};
+
+    \draw[<-] (idle.north) -- ++(0, 1.4) node[above, lbl] {rst};
+
+    \path[->]
+    (idle)  edge[bend left=12]  node[lbl, pos=0.62]      {run start}   (run)
+    (run)   edge                node[lbl]                {end / btn}   (save)
+    (save)  edge                node[lbl, swap]          {saved}       (idle)
+    (idle)  edge[bend left=15]  node[lbl]                {btn R}       (cal)
+    (cal)   edge[bend left=15]  node[lbl, pos=0.35]      {ok / fail}   (idle)
+    (idle)  edge[bend left=15]  node[lbl, pos=0.65]      {lift}        (sleep)
+    (sleep) edge[bend left=15]  node[lbl]                {wake / btn}  (idle)
+    (idle)  edge[bend left=25]  node[lbl, pos=0.6]       {btn L}       (exp)
+    (exp)   edge[bend left=25]  node[lbl, pos=0.4]       {exported}    (idle);
+  \end{tikzpicture}
+  \caption{Control state machine (\texttt{task\_control.c}).}
+  \label{fig:fsm}
+\end{figure}
+
+During \textit{sleep}, the whole device is in low-power mode (STOP 2), including the sensors. The IMU is in low-power mode if not in \textit{RUN} or \textit{CALIB}.
+
+The barometer, sampled at \SI{1}{\hertz} with one-shot measurements, measures altitude changes to detect the start and end of a run, as well as lift rides.
+
+During \textit{RUN}, the IMU is configured to measure at \SI{240}{\hertz} into its FIFO buffer and interrupt the MCU every 10 samples, which then queues the data for processing at \SI{24}{\hertz}. This allows other work (barometer, logging, etc.) to be done in between while the sensor is still collecting data.
+
+\section{Processing Pipeline}
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[node distance=6mm, >={Stealth[length=2mm]}, semithick,
+      box/.style={draw, rounded corners=2pt, fill=gray!8, inner sep=3pt, font=\scriptsize\bfseries}]
+    \node[box] (imu) {RAW IMU};
+    \node[box, right=of imu] (ori) {ORIENTATION};
+    \node[box, right=of ori] (carve) {CARVE ANALYSIS};
+    \draw[->] (imu) -- (ori);
+    \draw[->] (ori) -- (carve);
+  \end{tikzpicture}
+\end{figure}
+
+The IMU provides raw acceleration and angular velocity data, which must be converted into the 3D orientation of the boot before carves can be analyzed. This conversion is the main focus of this project.
+
+From good orientation data, we can derive many statistics and insights. As a simple example, the \textit{Carve Analysis} segments a run into individual turns with metadata such as duration, slope steepness, and the fall-line apex. Each turn also includes 16 evenly spaced samples of edge angle, g-force, and ski heading relative to the fall line. A visualization using a SwiftUI application is shown in the video.
+
+To actually calculate the orientation, we demonstrate two algorithms.
+
+% 2. Algorithms: what each algorithm does and why it was chosen
+\section{Algorithms}
+The standard approach would use the accelerometer to calculate roll and pitch from the gravity vector. Due to the high dynamics (g-forces) of skiing, this will not work. Hence, we have to use gyroscope (angular velocity) data. Both algorithms compute the orientation of the boot as $\Theta = (\text{roll}, \text{pitch}, \text{yaw})^\top$ in \si{\radian}. We calculate the initial orientation $\Theta_{0}$ from the accelerometer when the skier is not moving.
+
+\subsection{Algorithm A}
+The gyroscope measures the angular velocity $\omega$ (\si{\radian\per\second}) around the axes of the boot. However, we want the rates of the global Euler angles $\dot\Theta$ instead. Those can be viewed as consecutive rotations (yaw, then pitch, then roll) from zero. Hence, we need to transform the boot frame angular velocity to the global frame. These three rotations combined result in $E$. With roll $\phi$ and pitch $\theta$:
+\begin{equation*}
+  \omega = E(\Theta)\,\dot\Theta, \quad
+  E(\Theta) = \begin{pmatrix}
+    1 & 0         & -\sin\theta        \\
+    0 & \cos\phi  & \sin\phi\cos\theta \\
+    0 & -\sin\phi & \cos\phi\cos\theta
+  \end{pmatrix}.
+\end{equation*}
+Integrating $\dot\Theta = E^{-1}(\Theta)\,\omega$ then gives the orientation of the boot in the global frame:
+\begin{equation*}
+  \Theta(t) = \Theta_0 + \int_0^t E^{-1}(\Theta(\tau))\,\omega(\tau)\, d\tau.
+\end{equation*}
+We approximate this numerically with trapezoidal quadrature, evaluating $E^{-1}$ at the last known orientation:
+\begin{equation*}
+  \Theta_k = \Theta_{k-1} + \tfrac{\Delta t}{2}\,(\dot\Theta_{k-1} + \dot\Theta_k),
+  \quad \dot\Theta_k \approx E^{-1}(\Theta_{k-1})\,\omega_k.
+\end{equation*}
+Note that $E$ is not invertible at $\theta = \pm\SI{90}{\degree}$ (gimbal lock).
+With a target sampling rate of \SI{240}{\hertz}, $\Delta t \approx \SI{4.17}{\ms}$.
+
+\subsection{Algorithm B}
+Here we implement a standard sensor fusion algorithm called a Mahony filter. It represents the orientation as a quaternion $q$, which avoids the singularities (gimbal lock) and numerical errors caused by the poor conditioning of $E^{-1}$. Additionally, to address gyroscope drift, we use the accelerometer to correct the orientation whenever the magnitude of the acceleration vector is close to 1\,\textit{g}, which indicates that the skier is not accelerating. Otherwise, the principle is similar.
+
+A Mahony filter works with a PI controller: From the current orientation, it predicts the direction of gravity $\hat{v}(q)$ and compares it with the measured acceleration $\hat{a}$. The cross product of the two, $e = \hat{a} \times \hat{v}(q)$, is the rotation error, which is the input for the PI controller adjusting the angular velocity $\omega$ before the quaternion is integrated:
+\begin{equation*}
+  \dot{q} = \tfrac{1}{2}\, q \otimes \bigl(0,\ \omega + K_P\, e + K_I \textstyle\int e\, dt\bigr).
+\end{equation*}
+Finally, $q$ is normalized and read out as Euler angles $\Theta$.
+
+The proportional term slowly pulls the estimate towards the accelerometer, so the gyroscope handles fast motion while the accelerometer removes long-term drift. The integral term can additionally compensate a constant gyroscope bias. Since gravity carries no information about rotation around the vertical axis, yaw still drifts slowly.
+
+
+% 3. Results: validation, cycles/time, ops per cycle, active/sleep/total energy
+\section{Results}
+\subsection{Validation}
+For the on-snow test results there is no ground truth, so we evaluate the algorithms on simulated IMU data of 20 carving turns with known orientation (edge \SI{45}{\degree}, slope \SI{15}{\degree}). Additionally, the real board is sampled lying still for \SI{5}{\minute} to measure drift.
+
+\begin{table}[H]
+  \centering\small
+  \begin{tabular}{@{}lcc@{}}
+    \toprule
+    Error roll / pitch [\si{\degree}]         & A           & B         \\
+    \midrule
+    Ideal sensors                             & 0.1 / 0.2   & 0.1 / 0.0 \\
+    \quad + \SI{0.1}{\degree\per\second} bias & 3.3 / 4.4   & 1.2 / 0.8 \\
+    \quad + \SI{0.5}{\degree\per\second} bias & 20.4 / 15.0 & 3.1 / 1.6 \\
+    Board at rest, drift in \SI{5}{\minute}   & 1.8 / 5.2   & 0.0 / 0.1 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+With ideal sensors (no drift), B slightly outperforms A, although both are near perfect. This is likely caused by the numerical instability of A as pitch approaches \SI{90}{\degree}. With realistic sensors (with drift), B performs much better than A, likely because the fusion of the accelerometer data cancels the drift. Yaw drifts equally in both. This suggests that B fulfills the needs of the application well.
+
+\subsection{Profiling}
+Measured with the DWT cycle counter at \SI{80}{\mega\hertz}, mean over 240 samples:
+
+\begin{table}[H]
+  \centering\small
+  \begin{tabular}{@{}lcc@{}}
+    \toprule
+                                   & A                       & B                       \\
+    \midrule
+    Cycles per sample              & 804                     & 1532                    \\
+    Time per sample                & \SI{10.1}{\us}          & \SI{19.2}{\us}          \\
+    Energy per \SI{3}{\minute} run & \SI{17.4}{\milli\joule} & \SI{33.1}{\milli\joule} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Directly comparing A and B, B takes \SI{90}{\percent} more cycles and energy than A. However, this is negligible compared to the total energy consumption of the device.
+
+\subsection{Energy}
+We assume \SI{0.5}{\milli\watt\per\mega\hertz} when active, \SI{15}{\micro\watt} when asleep, and a period of one \SI{3}{\minute} run followed by a \SI{7}{\minute} lift ride. The CPU time of all tasks was measured on the board with Tonbandgerät traces. (We assume the CPU sleeps when idle, achievable with RTOS tickless idle.)
+
+\begin{table}[H]
+  \centering\small
+  \begin{tabular}{@{}lcc@{}}
+    \toprule
+                     & A                      & B                      \\
+    \midrule
+    Run, CPU active  & \SI{9.2}{\percent}     & \SI{9.4}{\percent}     \\
+    Run energy       & \SI{663}{\milli\joule} & \SI{678}{\milli\joule} \\
+    Lift energy      & \SI{22}{\milli\joule}  & \SI{22}{\milli\joule}  \\
+    Total per period & \SI{685}{\milli\joule} & \SI{700}{\milli\joule} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Reading the IMU over SPI takes \SI{8.3}{\percent} of the run, the algorithm only \SI{0.2}{\percent} (A) or \SI{0.5}{\percent} (B).
+
+% 4. Discussion: which method to choose and why, limitations
+\section{Discussion}
+B costs only \SI{2}{\percent} more energy than A but removes the drift, so B is the better choice. The energy consumption is dominated by reading the IMU. Hence, the system's battery life can be greatly improved by (1) ensuring the CPU sleeps properly in IDLE (currently only an assumption) and (2) using DMA burst reading for the IMU instead of the current per-byte interrupts.
+
+% ---- Max 1.5 pages above this line; code snippets below (max 0.5 page) ----
+\section*{Code Snippets}
+\subsection*{Algorithm A}
+\begin{minted}{c}
+// Boot rates -> Euler angle rates (E^-1 * omega)
+float sr = sinf(roll), cr = cosf(roll), cp = cosf(pitch);
+if (fabsf(cp) < 0.01f) cp = copysignf(0.01f, cp);
+float dyaw   = (sr * gy + cr * gz) / cp;
+float dpitch = cr * gy - sr * gz;
+float droll  = gx + sinf(pitch) * dyaw;
+// Trapezoidal integration of the Euler angle rates
+float h = 0.5f * dt_s;
+roll  += h * (prev_droll + droll);
+pitch += h * (prev_dpitch + dpitch);
+yaw   += h * (prev_dyaw + dyaw);
+prev_droll = droll; prev_dpitch = dpitch;
+prev_dyaw = dyaw;
+\end{minted}
+
+\subsection*{Algorithm B}
+\begin{minted}{c}
+// Gravity direction predicted from q
+float vx = 2.0f * (q1 * q3 - q0 * q2);
+float vy = 2.0f * (q0 * q1 + q2 * q3);
+float vz = q0 * q0 - q1 * q1 - q2 * q2 + q3 * q3;
+if (fabsf(1.0f - a_norm) < ACC_GATE_G_ERR) { // e = a x v
+  float ex = ay * vz - az * vy; ix += Ki * ex * dt_s;
+  float ey = az * vx - ax * vz; iy += Ki * ey * dt_s;
+  float ez = ax * vy - ay * vx; iz += Ki * ez * dt_s;
+  gx += Kp * ex; gy += Kp * ey; gz += Kp * ez;
+}
+gx += ix; gy += iy; gz += iz; // integral term (gyro bias)
+float h = 0.5f * dt_s, qa = q0, qb = q1, qc = q2; // q_dot = 0.5 q (x) (0, g)
+q0 += (-qb * gx - qc * gy - q3 * gz) * h;
+q1 += ( qa * gx + qc * gz - q3 * gy) * h;
+q2 += ( qa * gy - qb * gz + q3 * gx) * h;
+q3 += ( qa * gz + qb * gy - qc * gx) * h;
+quat_normalize(&q0, &q1, &q2, &q3); // q /= |q|
+\end{minted}
+
+\end{document}
