@@ -79,7 +79,7 @@ static void task_rundetection_entry(void *args) {
         if (v_ms > 0.5f) {
           motion = LIFT;
           control_post(EV_LIFT);
-        } else if (v_ms < -1.0f) {
+        } else if (v_ms < -0.8f) {
           motion = DOWNHILL;
           last_descent_ms = sample.timestamp_ms;
           control_post(EV_RUN_START);
@@ -109,8 +109,9 @@ static void task_rundetection_entry(void *args) {
 int task_run_detection_setup(void) {
   // RUN DETECTION
 
-  if ((task_run_detection = xTaskCreateStatic(task_rundetection_entry, "run detection", STACK_SIZE, 0, PRIO_RUN_DETECTION,
-                                              task_run_detection_stack, &task_run_detection_tcb)) == NULL) {
+  if ((task_run_detection = xTaskCreateStatic(task_rundetection_entry, "run detection", STACK_SIZE, 0,
+                                              PRIO_RUN_DETECTION, task_run_detection_stack, &task_run_detection_tcb)) ==
+      NULL) {
     return 1;
   }
 
