@@ -1,0 +1,9 @@
+// Shared build settings for all configurations.
+//
+// Per-developer settings such as DEVELOPMENT_TEAM go in Config/Local.xcconfig,
+// which is git-ignored. Copy Config/Local.xcconfig.example to get started.
+// The include is optional, so the project also builds without that file.
+
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

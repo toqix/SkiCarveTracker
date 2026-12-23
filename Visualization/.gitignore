@@ -1,0 +1,29 @@
+# Xcode user state (per-user UI state, breakpoints, schemes)
+xcuserdata/
+*.xcuserstate
+*.xcuserdatad/
+*.xcscmblueprint
+*.xccheckout
+
+# Build output
+build/
+DerivedData/
+*.xcarchive
+*.ipa
+*.dSYM
+*.dSYM.zip
+*.app
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# Local tooling
+.claude/
+
+# OS
+.DS_Store
+
+# Per-developer build settings (signing team)
+Config/Local.xcconfig
